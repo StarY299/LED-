@@ -1,0 +1,25 @@
+# Keil MDK build output
+MDK-ARM/led_connect/
+MDK-ARM/Objects/
+MDK-ARM/Listings/
+
+# Keil user settings
+MDK-ARM/*.uvguix.*
+
+# Build artifacts
+*.o
+*.axf
+*.hex
+*.bin
+*.lst
+*.map
+*.crf
+*.dep
+*.d
+*.lnp
+*.htm
+
+# Temporary / editor
+*.bak
+*.swp
+*~
