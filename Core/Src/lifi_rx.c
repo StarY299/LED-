@@ -110,6 +110,53 @@ uint8_t lifi_tx_rx_loopback(uint8_t b)
 }
 
 /**
+ * @brief 带起始位同步的闭环测试（真实接收逻辑）。
+ *        发端：空闲(暗)2拍 → 起始位(亮) → 8数据位 → 停止位(暗)。
+ *        收端：轮询读到"亮"才锁定 t0，数据位按 t0 的绝对时刻在 bit 中心采样，
+ *              同 lifi_read_byte 的同步方式。
+ * @retval 收到的字节（光路/阈值正常时应等于 b）
+ */
+uint8_t lifi_tx_rx_frame(uint8_t b)
+{
+    uint8_t rx = 0;
+
+    /* 1) 空闲 2 拍（暗），保证接收端处于"等起始位"状态 */
+    lifi_tx_set(0);
+    lifi_delay_us(LIFI_BIT_US * 2);
+
+    /* 2) 起始位：亮 1 拍 */
+    lifi_tx_set(1);
+
+    /* 3) 接收端等起始位：轮询读到"亮"即同步点，t0 = 同步时刻 */
+    while (lifi_read_bit() == 0)
+    {
+    }
+    uint32_t t0 = DWT->CYCCNT;
+
+    /* 4) 数据位：设 TX 值 + 在 bit 中心采样，全部相对 t0 绝对计时 */
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        uint32_t edge   = t0 + LIFI_US_TO_CYC((uint32_t)(i + 1) * LIFI_BIT_US);
+        uint32_t center = edge + LIFI_US_TO_CYC(LIFI_BIT_US / 2);
+
+        while ((int32_t)(DWT->CYCCNT - edge) < 0) { }
+        lifi_tx_set((b >> i) & 1u);
+
+        while ((int32_t)(DWT->CYCCNT - center) < 0) { }
+        if (lifi_read_bit())
+            rx |= (uint8_t)(1u << i);
+    }
+
+    /* 5) 停止位：暗 */
+    uint32_t stop = t0 + LIFI_US_TO_CYC(9U * LIFI_BIT_US);
+    while ((int32_t)(DWT->CYCCNT - stop) < 0) { }
+    lifi_tx_set(0);
+    lifi_delay_us(LIFI_BIT_US);
+
+    return rx;
+}
+
+/**
  * @brief 发送一字节，8N1：空闲暗，起始亮，8数据位LSB先，停止暗
  */
 void lifi_tx_byte(uint8_t b)

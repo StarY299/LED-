@@ -218,9 +218,9 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* ---- 闭环回环测试：发 0x5A，收回来比对 ---- */
-    uint8_t tx = 0x5A;
-    uint8_t rx = lifi_tx_rx_loopback(tx);
+    /* ---- 闭环回环测试：带起始位同步，发 0xA5，收回来比对 ---- */
+    uint8_t tx = 0xA5;
+    uint8_t rx = lifi_tx_rx_frame(tx);
     if (rx == tx)
         MyPrintf("LOOP OK  tx=%d rx=%d\r\n", tx, rx);
     else

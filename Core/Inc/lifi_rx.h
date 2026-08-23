@@ -58,5 +58,6 @@ void     lifi_tx_init(void);
 void     lifi_tx_set(uint8_t on);
 void     lifi_tx_byte(uint8_t b);
 uint8_t  lifi_tx_rx_loopback(uint8_t b);   /* 边发边收，返回收到的字节 */
+uint8_t  lifi_tx_rx_frame(uint8_t b);      /* 起始位同步：收端检测到亮锁定 t0，按绝对时刻采数据位 */
 
 #endif
