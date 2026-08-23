@@ -253,13 +253,19 @@ uint16_t lifi_get_light_baseline(void)
 
 void lifi_update_threshold(void)
 {
-    /* 阈值 = 亮基线 × 4。
-       不能用 (暗+亮)/2：跑码时暗位受光电记忆效应污染，放电只有 2.5k~8k µs，
-       远低于标定暗值(~18.5k)，中点阈值(~9.5k)会把这些暗位误判成亮。
-       实测区间：亮 332~580µs / 暗位最低 2533µs → 4×亮≈1600 居中。 */
+    /* 阈值 = 亮基线 × 4，再套上下限。
+       上限 2300：必须 < 跑码暗位最低值(~2533µs)。远距离时光强衰减→亮基线升高
+       →4×亮可能冲破暗位下限，导致暗位误判成亮、整帧乱掉。
+       上限 LIFI_TIMEOUT_US：暗采样超时后返回值=超时值，若阈值>超时值，暗位
+       超时会被判成亮（t=超时值 < 阈值）。所以阈值必须 ≤ 超时值。
+       下限 1000：兜底，光弱时也不让阈值过低。 */
     threshold_us = (uint16_t)(light_baseline_us * 4u);
+    if (threshold_us > 2300u)
+        threshold_us = 2300u;
+    if (threshold_us > LIFI_TIMEOUT_US)
+        threshold_us = LIFI_TIMEOUT_US;
     if (threshold_us < 1000u)
-        threshold_us = 1000u;   /* 兜底：光弱时也不让阈值过低 */
+        threshold_us = 1000u;
 }
 
 uint16_t lifi_get_threshold(void)

@@ -24,9 +24,9 @@
 #define LIFI_CHARGE_US   5
 #endif
 #ifndef LIFI_TIMEOUT_US
-/* Current bench-test setting: at 5 baud BIT_US=200000 us.  Keep this below
-   half a bit so a dark sample cannot run into the next symbol. */
-#define LIFI_TIMEOUT_US  30000
+/* Must stay < BIT_US/2. At 300 baud BIT_US=3333, half-bit=1666, so a dark
+   sample clamps at 1300 and still ends before the next bit. */
+#define LIFI_TIMEOUT_US  1300
 #endif
 
 /* Fixed threshold for the present bench setup (dark ~9000 us, light ~700 us).
@@ -35,9 +35,12 @@
 #define LIFI_FIXED_THRESHOLD_US  3000
 #endif
 
-/* Low rate keeps the optical loopback easy to observe on the bench. */
+/* Bench baud. Stepped 5 -> 10 -> 20 -> 50 -> 100 -> 200 -> 400 -> 300.
+   400 was marginal (memory effect pushed contaminated dark under threshold);
+   300 keeps speed up while restoring dark margin (see lifi_update_threshold).
+   If 300 still errors, fall back to 200 (proven clean). */
 #ifndef LIFI_BAUD
-#define LIFI_BAUD        5
+#define LIFI_BAUD        300
 #endif
 #define LIFI_BIT_US      (1000000UL / LIFI_BAUD)
 

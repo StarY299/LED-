@@ -152,6 +152,48 @@ void MyPrintf(const char *__format, ...)
     HAL_UART_Transmit(&huart1, TxBuf, strlen((char*)TxBuf), 0xFFFF);
 }
 
+/* ---- 按键扫描：PE4/PE3/PE2，CubeMX 已配为上拉输入，按下为低 ----
+   返回：1=KEY0(PE4)  2=KEY1(PE3)  3=KEY2(PE2)  0=无按键
+   （key.c 的 WK_UP 在 PA0，与 LiFi 光电二极管冲突，不能用） */
+uint8_t key_scan(void)
+{
+    if (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_4) == GPIO_PIN_RESET) return 1;   /* KEY0: PE4 */
+    if (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_3) == GPIO_PIN_RESET) return 2;   /* KEY1: PE3 */
+    if (HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_2) == GPIO_PIN_RESET) return 3;   /* KEY2: PE2 */
+    return 0;
+}
+
+/* ---- 发送一段文字（逐字节 8N1 起始位同步回环比对），返回 1=全对 0=有错 ---- */
+uint8_t lifi_send_text_verify(const char *msg)
+{
+    uint8_t rxbuf[64];
+    uint16_t n, i;
+    uint8_t ok = 1;
+
+    for (n = 0; msg[n] != '\0'; n++)
+    {
+        rxbuf[n] = lifi_tx_rx_frame((uint8_t)msg[n]);
+        if (rxbuf[n] != (uint8_t)msg[n])
+            ok = 0;
+    }
+    rxbuf[n] = '\0';
+
+    if (ok)
+    {
+        MyPrintf("TEXT OK: %s\r\n", rxbuf);
+    }
+    else
+    {
+        MyPrintf("TEXT ERR: exp=\"%s\" rx=\"%s\"\r\n", msg, rxbuf);
+        for (i = 0; i < n; i++)
+        {
+            if (rxbuf[i] != (uint8_t)msg[i])
+                MyPrintf("  byte[%d] exp=%d rx=%d\r\n", i, (uint8_t)msg[i], rxbuf[i]);
+        }
+    }
+    return ok;
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -208,7 +250,7 @@ int main(void)
   lifi_update_threshold();
   MyPrintf("threshold      = %d us\r\n", lifi_get_threshold());
   lifi_tx_set(0);
-  MyPrintf("loopback mode, baud=5, TX=PA1 -> RX=PA0\r\n");
+  MyPrintf("loopback mode, baud=300, TX=PA1 -> RX=PA0\r\n");
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -218,20 +260,28 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* ---- 闭环回环测试：带起始位同步，发 0x55（亮暗交替），收回来比对 ---- */
-    uint8_t tx = 0x65;
-    uint8_t rx = lifi_tx_rx_frame(tx);
-    if (rx == tx)
-        MyPrintf("LOOP OK  tx=%d rx=%d\r\n", tx, rx);
-    else
+    /* ---- 按键发送：PE4/PE3/PE2 按下分别发送不同文字，回环比对验证链路 ---- */
+    static uint8_t key_prev = 0;   /* 上次键状态，按下沿只发一次 */
+    uint8_t key = key_scan();
+
+    if (key)              /* 读到按下 → 消抖 20ms 再确认 */
     {
-        uint8_t i;
-        MyPrintf("LOOP ERR tx=%d rx=%d t=", tx, rx);
-        for (i = 0; i < 8; i++)
-            MyPrintf("%d ", lifi_get_frame_bit_us(i));
-        MyPrintf("\r\n");
+        HAL_Delay(20);
+        key = key_scan();
     }
-    HAL_Delay(100);
+
+    if (key && !key_prev)          /* 按下沿触发 */
+    {
+        const char *msg;
+        if (key == 1)       msg = "KEY0 pressed!";
+        else if (key == 2)  msg = "KEY1 pressed!";
+        else                msg = "KEY2 pressed!";
+
+        MyPrintf(">>> send: %s\r\n", msg);
+        lifi_send_text_verify(msg);
+    }
+    key_prev = key;
+    HAL_Delay(10);         /* 扫描周期 10ms */
   }
   /* USER CODE END 3 */
 }
