@@ -218,13 +218,19 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* ---- 闭环回环测试：带起始位同步，发 0xA5，收回来比对 ---- */
-    uint8_t tx = 0xA5;
+    /* ---- 闭环回环测试：带起始位同步，发 0x55（亮暗交替），收回来比对 ---- */
+    uint8_t tx = 0x65;
     uint8_t rx = lifi_tx_rx_frame(tx);
     if (rx == tx)
         MyPrintf("LOOP OK  tx=%d rx=%d\r\n", tx, rx);
     else
-        MyPrintf("LOOP ERR tx=%d rx=%d\r\n", tx, rx);
+    {
+        uint8_t i;
+        MyPrintf("LOOP ERR tx=%d rx=%d t=", tx, rx);
+        for (i = 0; i < 8; i++)
+            MyPrintf("%d ", lifi_get_frame_bit_us(i));
+        MyPrintf("\r\n");
+    }
     HAL_Delay(100);
   }
   /* USER CODE END 3 */

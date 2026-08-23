@@ -6,6 +6,7 @@ static GPIO_InitTypeDef cfg_out, cfg_in, cfg_tx;
 static uint16_t         dark_baseline_us;
 static uint16_t         light_baseline_us;
 static uint16_t         threshold_us;
+static uint16_t         frame_bit_us[8];   /* 上一帧 8 个 bit 的放电时间，供诊断 */
 
 /* Enable the clock for a configured GPIO port.  The original code only
    enabled GPIOA, which made changing LIFI_PORT/LIFI_TX_PORT unsafe. */
@@ -143,7 +144,9 @@ uint8_t lifi_tx_rx_frame(uint8_t b)
         lifi_tx_set((b >> i) & 1u);
 
         while ((int32_t)(DWT->CYCCNT - center) < 0) { }
-        if (lifi_read_bit())
+        uint16_t t = lifi_sample_us();
+        frame_bit_us[i] = t;
+        if (t < threshold_us)
             rx |= (uint8_t)(1u << i);
     }
 
@@ -154,6 +157,11 @@ uint8_t lifi_tx_rx_frame(uint8_t b)
     lifi_delay_us(LIFI_BIT_US);
 
     return rx;
+}
+
+uint16_t lifi_get_frame_bit_us(uint8_t i)
+{
+    return (i < 8) ? frame_bit_us[i] : 0;
 }
 
 /**
@@ -245,7 +253,13 @@ uint16_t lifi_get_light_baseline(void)
 
 void lifi_update_threshold(void)
 {
-    threshold_us = (uint16_t)(((uint32_t)dark_baseline_us + light_baseline_us) / 2U);
+    /* 阈值 = 亮基线 × 4。
+       不能用 (暗+亮)/2：跑码时暗位受光电记忆效应污染，放电只有 2.5k~8k µs，
+       远低于标定暗值(~18.5k)，中点阈值(~9.5k)会把这些暗位误判成亮。
+       实测区间：亮 332~580µs / 暗位最低 2533µs → 4×亮≈1600 居中。 */
+    threshold_us = (uint16_t)(light_baseline_us * 4u);
+    if (threshold_us < 1000u)
+        threshold_us = 1000u;   /* 兜底：光弱时也不让阈值过低 */
 }
 
 uint16_t lifi_get_threshold(void)
